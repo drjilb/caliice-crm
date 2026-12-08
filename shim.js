@@ -21,13 +21,15 @@ function loadCol(col){if(loading[col])return loading[col];CALI.diag[col]='cargan
   CACHE[col]=m;CALI.diag[col]='ok ('+m.size+')';return m})()}
 const where=path=>{const p=String(path).split('/');return p[0]==='portal'?{col:'portal',id:p[1],owner:p[1]}:{col:p[0],id:p[1]}};
 
+// si la sesión expiró (computadora dormida, pestaña abierta muchas horas) se renueva y se reintenta una vez
+async function ret(fn){try{return await fn()}catch(e){if(e&&e.code==='invalid_argument'){const r=await sb.auth.refreshSession();if(r.error||!r.data?.session){alert('Tu sesión expiró. Vuelve a entrar con tu correo.');await sb.auth.signOut();location.reload();throw e}return await fn()}throw e}}
 function docRef(col,id,owner){return{
   id,
-  async set(data){const row={col,id,data};if(owner)row.owner=owner;const d=chk(await sb.from('docs').upsert(row,{onConflict:'col,id'}).select('id'));if(!d||!d.length)throw perm();CACHE[col]?.set(id,data);emit(col)},
-  async update(patch){let cur=CACHE[col]?.get(id);if(!cur){const d=chk(await sb.from('docs').select('data').eq('col',col).eq('id',id));if(!d.length)throw Object.assign(new Error('no existe'),{code:'not_found'});cur=d[0].data}
+  set(data){return ret(async()=>{const row={col,id,data};if(owner)row.owner=owner;const d=chk(await sb.from('docs').upsert(row,{onConflict:'col,id'}).select('id'));if(!d||!d.length)throw perm();CACHE[col]?.set(id,data);emit(col)})},
+  update(patch){return ret(async()=>{let cur=CACHE[col]?.get(id);if(!cur){const d=chk(await sb.from('docs').select('data').eq('col',col).eq('id',id));if(!d.length)throw Object.assign(new Error('no existe'),{code:'not_found'});cur=d[0].data}
     const nx={...cur};for(const [k,v] of Object.entries(patch)){if(v&&typeof v==='object'&&v.__delete__===true)delete nx[k];else nx[k]=v}
-    const d=chk(await sb.from('docs').update({data:nx}).eq('col',col).eq('id',id).select('id'));if(!d.length)throw perm();CACHE[col]?.set(id,nx);emit(col)},
-  async delete(){chk(await sb.from('docs').delete().eq('col',col).eq('id',id));CACHE[col]?.delete(id);emit(col)},
+    const d=chk(await sb.from('docs').update({data:nx}).eq('col',col).eq('id',id).select('id'));if(!d.length)throw perm();CACHE[col]?.set(id,nx);emit(col)})},
+  delete(){return ret(async()=>{chk(await sb.from('docs').delete().eq('col',col).eq('id',id));CACHE[col]?.delete(id);emit(col)})},
   onSnapshot(cb,err){const s={col,fire:()=>{const d=CACHE[col]?.get(id);cb({exists:!!d,data:()=>d,metadata:{fromCache:false}})}};ensureChan();SUBS.push(s);
     loadCol(col).then(()=>s.fire(),e=>err&&err(e));return()=>SUBS.splice(SUBS.indexOf(s),1)}
 }}
@@ -90,6 +92,7 @@ function showLogin(){
     const {error}=await sb.auth.signInWithOtp({email:m,options:{emailRedirectTo:location.origin+location.pathname}});
     s.hidden=false;s.classList.toggle('w',!!error);s.textContent=error?(/rate|seconds/i.test(error.message)?'Espera un minuto antes de pedir otro link.':'No se pudo mandar el link. Revisa el correo e intenta de nuevo.'):`Listo. Revisa ${m} (y la carpeta de spam) y abre el link desde este mismo teléfono o computadora.`;b.disabled=false}}
 
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sb.auth.getSession().then(r=>{const ex=r.data?.session?.expires_at;if(ex&&ex*1000-Date.now()<120000)sb.auth.refreshSession()})});
 const API={user,db,room,downloads};
 window.claude={use:n=>READY.then(()=>API[n]||Promise.reject(new Error('no disponible')))};
 })();
