@@ -62,7 +62,7 @@ nav[hidden],#lsuc[hidden]{display:none!important}.scroll{overflow-x:auto}td,th{p
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row .grow{flex:1 1 180px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
-.kpi b{display:block;font-size:clamp(24px,6vw,34px);font-weight:900;line-height:1.1;white-space:nowrap}.kpi span{color:var(--mut);font-size:14px}
+.kpi{container-type:inline-size;min-width:0;overflow:hidden}.kpi b{display:block;font-size:clamp(16px,12.5cqi,34px);font-weight:900;line-height:1.15;white-space:nowrap;letter-spacing:-.01em}.kpi span{color:var(--mut);font-size:14px}
 .kpi{border-radius:20px;border:0;box-shadow:0 6px 18px light-dark(#e3458618,#0006)}
 .kpi.hot{background:linear-gradient(150deg,#ec7c97,#e34586);color:#fff}.kpi.hot span{color:#ffe3ee}
 .kpi.sol{background:#fedd00;color:#111;box-shadow:0 5px 0 #ceb303}.kpi.sol span{color:#5b4a00}
@@ -263,6 +263,9 @@ T.inicio=()=>{
    <div class="kpi mag"><span>Comisiones por pagar</span><b>${mxn(pend)}</b><span>todas las fechas</span></div>
    <div class="kpi mar"><span>Recordatorio de pedido</span><b>${dueN}</b><span><button class="btn" data-a="goDue" style="min-height:36px;margin-top:4px">Ver lista</button></span></div>
   </div>
+  ${(()=>{const y0=new Date(new Date().getFullYear(),0,1).getTime();const yr=vs.filter(v=>fv(v)>=y0);const anios={};vs.forEach(v=>{const y=new Date(fv(v)).getFullYear();anios[y]=(anios[y]||0)+num(v.total)});const ys=Object.entries(anios).sort((a,b)=>b[0]-a[0]);
+   return `<div class="kpis"><button type="button" class="kpi" data-a="desg" data-k="anio" style="text-align:left;font:inherit;color:inherit;cursor:pointer"><span>Ventas del año ${new Date().getFullYear()}</span><b>${mxn(sum(yr,'total'))}</b><span>${yr.length} venta${yr.length===1?'':'s'} · ${sum(yr,'pz')} paletas · <u>ver desglose</u></span></button>
+   <button type="button" class="kpi" data-a="desg" data-k="todo" style="text-align:left;font:inherit;color:inherit;cursor:pointer"><span>Ventas totales (desde el inicio)</span><b>${mxn(sum(vs,'total'))}</b><span>${vs.length} venta${vs.length===1?'':'s'} · ${sum(vs,'pz')} paletas${ys.length>1?' · '+ys.map(([y,t])=>y+': '+mxn(t)).join(' · '):''} · <u>ver desglose</u></span></button></div>`})()}
   ${(()=>{const pc=byF(S.pedidos).filter(v=>v.pagado===false&&est(v)!=='cancelado'&&!v.consigna);return pc.length?`<p class="note">Por cobrar: <b>${mxn(pc.reduce((a,v)=>a+num(v.total),0))}</b> en ${pc.length} pedido${pc.length>1?'s':''} sin pagar. No se suman a las ventas hasta que se marquen como pagados.</p>`:''})()}
   ${(()=>{const cm=byF(S.cortesias).filter(x=>x.ts>=m);const n=cm.reduce((a,x)=>a+num(x.pz),0);return n?`<p class="note">Cortesías este mes: <b>${n} paletas</b> regaladas · costo real ${mxn(cm.reduce((a,x)=>a+num(x.costo),0))}. <button class="btn" data-a="goC" style="min-height:34px">Ver cortesías</button></p>`:''})()}
   ${(()=>{const ds=S.equipo.filter(e=>e.tipo==='distribuidor'&&e.activo!==false);const sucs=Object.keys(SUC).filter(k=>!S.f||S.f===k);
@@ -486,18 +489,21 @@ T.ajustes=()=>{
   ${accesosCard()}`;
 };
 
-// ---------- Finanzas: utilidad, márgenes y gastos (solo José Ignacio y Mario) ----------
-const CATG=['Renta','Luz y congeladores','Sueldos','Gasolina y transporte','Envíos','Empaque y hielo seco','Publicidad','Mantenimiento','Teléfono e internet','Comisiones bancarias','Contador e impuestos','Otros'];
+// ---------- Finanzas: utilidades, márgenes, gastos, compras e inversión (solo José Ignacio y Mario) ----------
+const TIPOS={fijo:'Gasto fijo',variable:'Gasto variable',compra:'Compra de inventario',inversion:'Inversión (equipo)',noop:'Impuestos e intereses'};
+const CATG=[['Compra de paletas','compra'],['Flete de paletas','compra'],['Congeladores y equipo','inversion'],['Envío de congeladores','inversion'],['Renta','fijo'],['Luz y congeladores','fijo'],['Sueldos','fijo'],['Teléfono e internet','fijo'],['Contador','fijo'],['Software y suscripciones','fijo'],['Gasolina y transporte','variable'],['Envío de paletas a clientes','variable'],['Empaque y hielo seco','variable'],['Publicidad','variable'],['Mantenimiento','variable'],['Comisiones bancarias','variable'],['Impuestos','noop'],['Intereses y préstamos','noop'],['Otros','variable']];
+const tipoDe=g=>TIPOS[g.tipo]?g.tipo:'variable';
 const fzRange=()=>{const z=S.fz,d=new Date(),m0=new Date(d.getFullYear(),d.getMonth(),1);const tom=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
   if(z.per==='pasado')return[new Date(d.getFullYear(),d.getMonth()-1,1).getTime(),m0.getTime()];
   if(z.per==='3m')return[new Date(d.getFullYear(),d.getMonth()-2,1).getTime(),tom];
   if(z.per==='anio')return[new Date(d.getFullYear(),0,1).getTime(),tom];
+  if(z.per==='todo')return[0,tom];
   if(z.per==='custom'&&z.desde){const p=s=>{const[y,m,dd]=s.split('-').map(Number);return new Date(y,m-1,dd).getTime()};const a=p(z.desde);const b=z.hasta?p(z.hasta)+864e5:tom;return[a,Math.max(a+864e5,b)]}
   return[m0.getTime(),tom]};
 const mesKey=t=>{const d=new Date(t);return d.getFullYear()*12+d.getMonth()};
-function gastosEn(a,b){const out=[];const k0=mesKey(a),k1=mesKey(b-1);
+function gastosEn(a,b){const out=[];const k1=mesKey(b-1);
   for(const g of S.gastos){const t=dTs(g.fecha);
-    if(g.recurrente){const ini=mesKey(t),fin=g.hasta?mesKey(dTs(g.hasta+'-01')):Infinity;for(let k=Math.max(k0,ini);k<=Math.min(k1,fin);k++)out.push({...g,_mes:k})}
+    if(g.recurrente){const ini=mesKey(t),fin=g.hasta?mesKey(dTs(g.hasta+'-01')):Infinity;const k0=a?mesKey(a):ini;for(let k=Math.max(k0,ini);k<=Math.min(k1,fin);k++)out.push({...g,_mes:k})}
     else if(t>=a&&t<b)out.push(g)}
   return out}
 const costoItem=i=>{const p=S.productos.find(x=>x.id===i.id);return p?(p.muestra?0:num(p.costo)||costoReal()):costoReal()};
@@ -505,55 +511,85 @@ const costoV=v=>(v.items||[]).reduce((a,i)=>a+num(i.cant)*costoItem(i),0);
 function fzCalc(a,b,suc){
   const vs=S.ventas.filter(v=>fv(v)>=a&&fv(v)<b&&(!suc||v.suc===suc));
   const cs=S.cortesias.filter(x=>num(x.ts)>=a&&num(x.ts)<b&&(!suc||x.suc===suc));
-  const allV=S.ventas.filter(v=>fv(v)>=a&&fv(v)<b);const totAll=allV.reduce((s,v)=>s+num(v.total),0);
+  const totAll=S.ventas.filter(v=>fv(v)>=a&&fv(v)<b).reduce((s,v)=>s+num(v.total),0);
   const gs=gastosEn(a,b);const venta=vs.reduce((s,v)=>s+num(v.total),0);
-  const share=suc?(totAll?venta/totAll:.5):1; // gastos generales repartidos según ventas
-  const gProp=gs.filter(g=>suc?g.suc===suc:true).reduce((s,g)=>s+num(g.monto),0);
-  const gGen=suc?gs.filter(g=>!g.suc||g.suc==='General').reduce((s,g)=>s+num(g.monto),0)*share:0;
-  const fijos=gs.filter(g=>g.tipo!=='variable'&&(!suc||g.suc===suc||!g.suc||g.suc==='General')).reduce((s,g)=>s+num(g.monto)*(suc&&(!g.suc||g.suc==='General')?share:1),0);
+  const share=suc?(totAll?venta/totAll:.5):1; // lo "General" se reparte según ventas
+  const peso=g=>!suc?1:g.suc===suc?1:(!g.suc||g.suc==='General')?share:0;
+  const T0={fijo:0,variable:0,compra:0,inversion:0,noop:0};for(const g of gs)T0[tipoDe(g)]+=num(g.monto)*peso(g);
   const costo=vs.reduce((s,v)=>s+costoV(v),0),com=vs.reduce((s,v)=>s+num(v.com),0),cort=cs.reduce((s,x)=>s+num(x.costo),0);
-  const pz=vs.reduce((s,v)=>s+num(v.pz),0),gastos=gProp+gGen;const bruto=venta-costo;const neta=bruto-com-cort-gastos;
-  return{vs,cs,gs,venta,costo,bruto,com,cort,gastos,fijos,neta,pz}}
+  const pz=vs.reduce((s,v)=>s+num(v.pz),0);
+  const bruta=venta-costo,oper=bruta-com-cort-T0.fijo-T0.variable,neta=oper-T0.noop;
+  const real=venta-com-T0.fijo-T0.variable-T0.noop-T0.compra-T0.inversion; // efectivo que realmente quedó
+  const genera=venta-com-T0.fijo-T0.variable-T0.noop; // efectivo que genera la operación (sin compras ni inversión)
+  return{vs,cs,gs:gs.filter(g=>peso(g)>0),peso,venta,costo,bruta,com,cort,...T0,oper,neta,real,genera,pz,share}}
 const pct=(x,t)=>t?(x/t*100).toFixed(1)+'%':'—';
-const mxr=n=>(n<0?'−':'')+mxn(Math.abs(n));
+const mxr=n=>(n<-0.004?'−':'')+mxn(Math.abs(n));
 T.finanzas=()=>{
   if(!window.CALI||!CALI.lector)return '<p class="empty">Solo José Ignacio y Mario pueden ver Finanzas.</p>';
-  const[a,b]=fzRange();const R=fzCalc(a,b,S.f);const z=S.fz;const pu=CALI.puede;
-  const cls=n=>n<0?' style="color:#c62828"':'';
-  const kp=(t,v,s,x='')=>`<div class="kpi${x}"><span>${t}</span><b${cls(v)}>${mxr(v)}</b><span>${s}</span></div>`;
+  const[a,b]=fzRange();const R=fzCalc(a,b,S.f);const z=S.fz;const pu=CALI.puede;const now=Date.now();
+  const red=n=>n<-0.004?' style="color:#c62828"':'';
+  const kp=(t,v,s,x='')=>`<div class="kpi${x}"><span>${t}</span><b${x?'':red(v)}>${mxr(v)}</b><span>${s}</span></div>`;
+  // punto de equilibrio mensual
+  const dias=Math.max(1,(Math.min(b,now)-a)/864e5),meses=Math.max(1,dias/30.44);
+  const mesAct=mesKey(Math.min(b,now)-1);
+  const fijosMes=S.gastos.filter(g=>tipoDe(g)==='fijo'&&g.recurrente&&mesKey(dTs(g.fecha))<=mesAct&&(!g.hasta||mesKey(dTs(g.hasta+'-01'))>=mesAct)).reduce((s,g)=>s+num(g.monto)*R.peso(g),0)
+    +R.gs.filter(g=>tipoDe(g)==='fijo'&&!g.recurrente).reduce((s,g)=>s+num(g.monto)*R.peso(g),0)/meses;
+  const cm=R.pz?(R.venta-R.costo-R.com-R.cort-R.variable)/R.pz:0;const precio=R.pz?R.venta/R.pz:0;const ritmo=R.pz/dias;
+  const bePz=cm>0&&fijosMes>0?Math.ceil(fijosMes/cm):null;
+  // recuperación de lo invertido (todo el historial)
+  const H=fzCalc(0,now+864e5,S.f);const invertido=H.compra+H.inversion;const recup=H.genera;
+  const r90=fzCalc(now-90*864e5,now+864e5,S.f);const genMes=r90.genera/(Math.min(90,Math.max(1,(now-Math.min(...S.ventas.map(fv),now))/864e5))/30.44);
+  const falta=invertido-recup;
+  const invStock=S.productos.filter(p=>!p.muestra).reduce((s,p)=>s+(S.f?num(p['stock'+S.f]):num(p.stockCDMX)+num(p.stockQRO)),0);
+  const invCons=S.equipo.filter(e=>e.tipo==='distribuidor'&&(!S.f||e.suc===S.f)).reduce((s,e)=>s+consigTot(e.id),0);
+  const th=(...h)=>`<thead><tr>${h.map((x,i)=>`<th${i?' class="r"':' style="text-align:left"'}>${x}</th>`).join('')}</tr></thead>`;
+  const tw=t=>`<div style="overflow-x:auto"><table class="fz">${t}</table></div>`;
+  const ln=(t,v,nota,cls='')=>`<div class="${cls}"><span>${t}${nota?`<small style="display:block;color:var(--mut);font-size:12px;font-weight:400">${nota}</small>`:''}</span><b${red(v)}>${mxr(v)}</b></div>`;
   const rowsSuc=Object.keys(SUC).map(k=>[SUC[k],fzCalc(a,b,k)]);
   const vend={};R.vs.forEach(v=>{const k=v.vendedorNombre||(v.refNombre?v.refNombre+' (referido)':'Directa / tienda');const o=vend[k]=vend[k]||{n:0,pz:0,venta:0,costo:0,com:0};o.n++;o.pz+=num(v.pz);o.venta+=num(v.total);o.costo+=costoV(v);o.com+=num(v.com)});
-  const cat={};R.gs.filter(g=>!S.f||g.suc===S.f||!g.suc||g.suc==='General').forEach(g=>{const k=g.categoria||'Otros';const o=cat[k]=cat[k]||{f:0,v:0};o[g.tipo==='variable'?'v':'f']+=num(g.monto)});
-  const mgPz=R.pz?(R.bruto-R.com)/R.pz:0;const pe=mgPz>0?Math.ceil(R.fijos/mgPz):null;
-  const th=(...h)=>`<thead><tr>${h.map((x,i)=>`<th${i?' class="r"':' style="text-align:left"'}>${x}</th>`).join('')}</tr></thead>`;
-  const tw=t=>`<div style="overflow-x:auto"><table class="fz" style="width:100%;border-collapse:collapse;min-width:560px">${t}</table></div>`;
-  const ge=z.edit?S.gastos.find(g=>g.id===z.edit)||{}:{};
-  const lista=[...R.gs].filter(g=>!S.f||g.suc===S.f||!g.suc||g.suc==='General').sort((x,y)=>(y._mes||mesKey(dTs(y.fecha)))-(x._mes||mesKey(dTs(x.fecha)))||String(y.fecha).localeCompare(String(x.fecha)));
-  return `<style>.fz th,.fz td{padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}.fz th{color:var(--mut);font-weight:700}.fz tfoot td{font-weight:800;border-bottom:0}</style>
-  <div class="card"><div class="chips" style="margin:0">${[['mes','Este mes'],['pasado','Mes pasado'],['3m','Últimos 3 meses'],['anio','Este año'],['custom','Otro rango']].map(([k,l])=>`<button type="button" class="chip${z.per===k?' on':''}" data-fz="per" data-k="${k}" aria-pressed="${z.per===k}">${l}</button>`).join('')}</div>
+  const cat={};R.gs.forEach(g=>{const k=g.categoria||'Otros';const o=cat[k]=cat[k]||{t:tipoDe(g),m:0};o.m+=num(g.monto)*R.peso(g)});
+  const ge=z.edit?S.gastos.find(g=>g.id===z.edit)||{}:{};const geCat=ge.categoria||'Compra de paletas';
+  const lista=[...R.gs].sort((x,y)=>(y._mes?y._mes*100:mesKey(dTs(y.fecha))*100+new Date(dTs(y.fecha)).getDate())-(x._mes?x._mes*100:mesKey(dTs(x.fecha))*100+new Date(dTs(x.fecha)).getDate()));
+  return `<style>.kpis.fzk{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:640px){.kpis.fzk{grid-template-columns:repeat(2,minmax(0,1fr))}}.fz{width:100%;border-collapse:collapse;min-width:560px}.fz th,.fz td{padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}.fz th{color:var(--mut);font-weight:700}
+   .er div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px dashed var(--line)}.er div b{white-space:nowrap}
+   .er .sub{background:light-dark(#fde6ef,#2f1d26);border:0;border-radius:12px;padding:10px 12px;margin:6px 0;font-weight:800}.er .fin{background:#fedd00;color:#111;border:0;border-radius:12px;padding:12px;margin-top:6px;font-weight:900;font-size:18px}
+   .er .fin small{color:#5b4a00!important}.bar{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#ec7c97,#e34586)}</style>
+  <div class="card"><div class="chips" style="margin:0">${[['mes','Este mes'],['pasado','Mes pasado'],['3m','Últimos 3 meses'],['anio','Este año'],['todo','Desde el inicio'],['custom','Otro rango']].map(([k,l])=>`<button type="button" data-fz="per" data-k="${k}" aria-pressed="${z.per===k}">${l}</button>`).join('')}</div>
    ${z.per==='custom'?`<div class="g2" style="margin-top:10px"><label class="f">Desde<input type="date" data-fzv="desde" value="${esc(z.desde)}"></label><label class="f">Hasta<input type="date" data-fzv="hasta" value="${esc(z.hasta)}"></label></div>`:''}
-   <p class="empty" style="margin:8px 0 0;font-size:13px">${fdate(a)} – ${fdate(b-1)}${S.f?' · '+SUC[S.f]:' · ambas sucursales'}. Ventas pagadas por fecha de pago; costo real por paleta ${mxn(costoReal())} (incluye flete).</p></div>
-  <div class="kpis">${kp('Ventas',R.venta,`${R.vs.length} ventas · ${R.pz} paletas`,' hot')}${kp('Margen bruto',R.bruto,pct(R.bruto,R.venta)+' de la venta · costo '+mxn(R.costo),' sol')}${kp('Comisiones',-R.com,pct(R.com,R.venta)+' de la venta')}${kp('Cortesías',-R.cort,R.cs.reduce((s,x)=>s+num(x.pz),0)+' paletas a costo real')}${kp('Gastos',-R.gastos,pct(R.gastos,R.venta)+' de la venta'+(S.f?' · incluye parte de generales':''))}${kp('Utilidad neta',R.neta,pct(R.neta,R.venta)+' de la venta')}</div>
-  <div class="card"><h3>Estado de resultados</h3><div class="sum" style="margin-top:6px">
-   <div><span>Ventas</span><b>${mxn(R.venta)}</b></div><div><span>− Costo de paletas vendidas</span><b>${mxr(-R.costo)}</b></div>
-   <div class="tot" style="background:light-dark(#fde6ef,#2f1d26);color:inherit;box-shadow:none;font-size:18px;flex-wrap:wrap"><span>Margen bruto · ${pct(R.bruto,R.venta)}</span><span class="r">${mxr(R.bruto)}</span></div>
-   <div><span>− Comisiones</span><b>${mxr(-R.com)}</b></div><div><span>− Cortesías (costo real)</span><b>${mxr(-R.cort)}</b></div>
-   <div><span>− Gastos fijos</span><b>${mxr(-R.fijos)}</b></div><div><span>− Gastos variables</span><b>${mxr(-(R.gastos-R.fijos))}</b></div>
-   <div class="tot" style="font-size:20px;flex-wrap:wrap"><span>Utilidad neta · ${pct(R.neta,R.venta)}</span><span class="r"${cls(R.neta)}>${mxr(R.neta)}</span></div></div>
-   <p class="empty" style="font-size:13px;margin:8px 0 0">${pe===null?'Para el punto de equilibrio hace falta vender con margen positivo en el periodo.':R.fijos?`Punto de equilibrio: <b>${pe} paletas</b> en el periodo para cubrir ${mxn(R.fijos)} de gastos fijos (margen de ${mxn(mgPz)} por paleta después de comisión). Llevas ${R.pz}.`:'Registra tus gastos fijos para ver el punto de equilibrio.'}</p></div>
-  <div class="card"><h3>Por sucursal</h3>${tw(th('Sucursal','Ventas','Costo','Margen bruto','Comisiones','Cortesías','Gastos','Utilidad')+`<tbody>${rowsSuc.map(([n,r])=>`<tr><td>${n}</td><td class="r">${mxn(r.venta)}</td><td class="r">${mxn(r.costo)}</td><td class="r">${mxn(r.bruto)} <small style="color:var(--mut)">${pct(r.bruto,r.venta)}</small></td><td class="r">${mxn(r.com)}</td><td class="r">${mxn(r.cort)}</td><td class="r">${mxn(r.gastos)}</td><td class="r"><b${cls(r.neta)}>${mxr(r.neta)}</b></td></tr>`).join('')}</tbody>`)}<p class="empty" style="font-size:13px;margin:6px 0 0">Los gastos "General" se reparten entre sucursales según lo que vendió cada una.</p></div>
-  <div class="card"><h3>Por quién vendió</h3>${Object.keys(vend).length?tw(th('Vendedor','Ventas','Paletas','Venta','Costo','Margen bruto','Comisión')+`<tbody>${Object.entries(vend).sort((x,y)=>y[1].venta-x[1].venta).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="r">${o.n}</td><td class="r">${o.pz}</td><td class="r">${mxn(o.venta)}</td><td class="r">${mxn(o.costo)}</td><td class="r">${mxn(o.venta-o.costo)} <small style="color:var(--mut)">${pct(o.venta-o.costo,o.venta)}</small></td><td class="r">${mxn(o.com)}</td></tr>`).join('')}</tbody>`):'<p class="empty">Sin ventas pagadas en el periodo.</p>'}</div>
-  <div class="card"><h3>Gastos por categoría</h3>${Object.keys(cat).length?tw(th('Categoría','Fijos','Variables','Total','% de la venta')+`<tbody>${Object.entries(cat).sort((x,y)=>(y[1].f+y[1].v)-(x[1].f+x[1].v)).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="r">${mxn(o.f)}</td><td class="r">${mxn(o.v)}</td><td class="r"><b>${mxn(o.f+o.v)}</b></td><td class="r">${pct(o.f+o.v,R.venta)}</td></tr>`).join('')}</tbody>`):'<p class="empty">Todavía no hay gastos en este periodo.</p>'}</div>
-  <div class="card" id="fzForm"><h3>${z.edit?'Editar gasto':'Registrar gasto'}</h3>${pu?`
-   <div class="g2"><label class="f">Concepto<input id="gC" value="${esc(ge.concepto||'')}" placeholder="Ej. Renta bodega Polanco" autocomplete="off"></label><label class="f">Monto (MXN)<input id="gM" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(ge.monto??'')}"></label>
-   <label class="f">Fecha<input id="gF" type="date" value="${esc(ge.fecha||today())}"></label><label class="f">Categoría<select id="gK">${CATG.map(c=>`<option${(ge.categoria||'Renta')===c?' selected':''}>${c}</option>`).join('')}</select></label>
-   <label class="f">Tipo<select id="gT"><option value="fijo"${ge.tipo!=='variable'?' selected':''}>Fijo (se paga aunque no vendas)</option><option value="variable"${ge.tipo==='variable'?' selected':''}>Variable (sube o baja con las ventas)</option></select></label><label class="f">Sucursal<select id="gS">${[['General','General (ambas)'],['CDMX','CDMX'],['QRO','Querétaro']].map(([k,l])=>`<option value="${k}"${(ge.suc||'General')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
+   <p class="empty" style="margin:8px 0 0;font-size:13px">${a?fdate(a):'Desde el inicio'} – ${fdate(Math.min(b,now+1)-1)}${S.f?' · '+SUC[S.f]:' · ambas sucursales'} · costo real por paleta ${mxn(costoReal())} (incluye flete)</p></div>
+  <div class="kpis fzk">${kp('Ventas',R.venta,`${R.vs.length} ventas · ${R.pz} paletas`,' hot')}${kp('Utilidad bruta',R.bruta,pct(R.bruta,R.venta)+' de la venta',' sol')}${kp('Utilidad operativa',R.oper,pct(R.oper,R.venta)+' de la venta')}${kp('Utilidad neta',R.neta,pct(R.neta,R.venta)+' de la venta')}${kp('Utilidad real (efectivo)',R.real,'lo que quedó en caja')}${kp('Compras e inversión',-(R.compra+R.inversion),'paletas, fletes y equipo')}</div>
+  <div class="card"><h3>Estado de resultados</h3><div class="er" style="margin-top:6px">
+   ${ln('Ventas cobradas',R.venta)}${ln('− Costo de las paletas vendidas',-R.costo,`${R.pz} paletas × ${mxn(costoReal())}`)}
+   ${ln('Utilidad bruta · '+pct(R.bruta,R.venta),R.bruta,'lo que te deja el producto','sub')}
+   ${ln('− Comisiones',-R.com)}${ln('− Cortesías',-R.cort,'paletas regaladas a costo real')}${ln('− Gastos fijos',-R.fijo,'renta, luz, sueldos…')}${ln('− Gastos variables',-R.variable,'gasolina, envíos, empaque, publicidad…')}
+   ${ln('Utilidad operativa · '+pct(R.oper,R.venta),R.oper,'lo que deja el negocio con su operación','sub')}
+   ${ln('− Impuestos e intereses',-R.noop)}
+   ${ln('Utilidad neta · '+pct(R.neta,R.venta),R.neta,'la ganancia final del periodo','fin')}</div></div>
+  <div class="card"><h3>Utilidad real (flujo de efectivo)</h3><div class="er" style="margin-top:6px">
+   ${ln('Dinero cobrado',R.venta)}${ln('− Compras de paletas y fletes',-R.compra)}${ln('− Inversión en congeladores y equipo',-R.inversion)}${ln('− Comisiones, gastos, impuestos e intereses',-(R.com+R.fijo+R.variable+R.noop))}
+   ${ln('Utilidad real',R.real,'lo que de verdad entró menos lo que salió','fin')}</div>
+   <p class="empty" style="font-size:13px;margin:8px 0 0">La diferencia con la utilidad neta es el inventario: lo que compraste y no has vendido sigue en los congeladores. Hoy tienes ${invStock} paletas en congeladores${invCons?` y ${invCons} en consignación`:''} = <b>${mxn((invStock+invCons)*costoReal())}</b> a costo.</p></div>
+  <div class="card"><h3>Punto de equilibrio</h3>
+   ${!R.pz?'<p class="empty">Hace falta tener ventas en el periodo para calcularlo.</p>':!fijosMes?`<p class="empty">Registra tus gastos fijos mensuales (renta, luz, sueldos…) para calcularlo. Hoy cada paleta te deja <b>${mxn(cm)}</b> después de costo, comisiones, cortesías y gastos variables.</p>`:cm<=0?'<p class="empty">Con los números actuales cada paleta no deja margen después de costos variables, así que no hay punto de equilibrio. Revisa precios, comisiones o cortesías.</p>':`
+   <div class="sum"><div><span>Gastos fijos al mes</span><b>${mxn(fijosMes)}</b></div><div><span>Te deja cada paleta (precio prom. ${mxn(precio)})</span><b>${mxn(cm)}</b></div><div class="tot" style="font-size:18px;flex-wrap:wrap"><span>Necesitas vender al mes</span><span class="r">${bePz} paletas · ${mxn(bePz*precio)}</span></div></div>
+   <p style="margin:10px 0 0">${ritmo>0?(bePz/ritmo<=30.44?`Al ritmo del periodo (<b>${ritmo.toFixed(1)} paletas por día</b>) cubres tus gastos fijos en unos <b>${Math.ceil(bePz/ritmo)} días</b> de cada mes; lo que vendas después es ganancia.`:`Al ritmo del periodo (<b>${ritmo.toFixed(1)} paletas por día</b>) no alcanzas a cubrir los gastos fijos del mes: necesitas vender <b>${(bePz/30.44).toFixed(1)} paletas por día</b>.`):''}</p>`}
+   <h4 style="margin:16px 0 4px">Recuperación de lo invertido</h4>
+   ${invertido?`<div class="bar" role="img" aria-label="Recuperado ${pct(Math.max(0,recup),invertido)}"><i style="width:${Math.max(0,Math.min(100,recup/invertido*100))}%"></i></div>
+   <p style="margin:0">Llevas invertido <b>${mxn(invertido)}</b> en paletas, fletes y equipo; la operación ha generado <b>${mxr(recup)}</b> (${pct(Math.max(0,recup),invertido)}). ${falta<=0?'<b>Ya recuperaste la inversión.</b>':genMes>0?`Faltan ${mxn(falta)}: al ritmo de los últimos 3 meses (${mxn(genMes)} al mes) lo recuperas en unos <b>${Math.ceil(falta/genMes)} mes${Math.ceil(falta/genMes)>1?'es':''}</b>.`:`Faltan ${mxn(falta)}; con el ritmo actual la operación todavía no genera efectivo para recuperarlo.`}</p>`:'<p class="empty">Registra las compras de paletas, fletes y congeladores para ver en cuánto tiempo recuperas la inversión.</p>'}</div>
+  <div class="card"><h3>Por sucursal</h3>${tw(th('Sucursal','Ventas','Utilidad bruta','Comisiones','Cortesías','Gastos','Utilidad operativa','Utilidad neta','Compras e inversión','Utilidad real')+`<tbody>${rowsSuc.map(([n,r])=>`<tr><td>${n}</td><td class="r">${mxn(r.venta)}</td><td class="r">${mxr(r.bruta)} <small style="color:var(--mut)">${pct(r.bruta,r.venta)}</small></td><td class="r">${mxn(r.com)}</td><td class="r">${mxn(r.cort)}</td><td class="r">${mxn(r.fijo+r.variable)}</td><td class="r"${red(r.oper)}>${mxr(r.oper)}</td><td class="r"><b${red(r.neta)}>${mxr(r.neta)}</b></td><td class="r">${mxn(r.compra+r.inversion)}</td><td class="r"${red(r.real)}>${mxr(r.real)}</td></tr>`).join('')}</tbody>`)}<p class="empty" style="font-size:13px;margin:6px 0 0">Lo registrado como "General" se reparte entre sucursales según lo que vendió cada una.</p></div>
+  <div class="card"><h3>Por quién vendió</h3>${Object.keys(vend).length?tw(th('Vendedor','Ventas','Paletas','Venta','Costo','Utilidad bruta','Comisión')+`<tbody>${Object.entries(vend).sort((x,y)=>y[1].venta-x[1].venta).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="r">${o.n}</td><td class="r">${o.pz}</td><td class="r">${mxn(o.venta)}</td><td class="r">${mxn(o.costo)}</td><td class="r">${mxn(o.venta-o.costo)} <small style="color:var(--mut)">${pct(o.venta-o.costo,o.venta)}</small></td><td class="r">${mxn(o.com)}</td></tr>`).join('')}</tbody>`):'<p class="empty">Sin ventas pagadas en el periodo.</p>'}</div>
+  <div class="card"><h3>Gastos, compras e inversión por categoría</h3>${Object.keys(cat).length?tw(th('Categoría','Tipo','Monto','% de la venta')+`<tbody>${Object.entries(cat).sort((x,y)=>y[1].m-x[1].m).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="r">${TIPOS[o.t]}</td><td class="r"><b>${mxn(o.m)}</b></td><td class="r">${pct(o.m,R.venta)}</td></tr>`).join('')}</tbody>`):'<p class="empty">Todavía no hay registros en este periodo.</p>'}</div>
+  <div class="card" id="fzForm"><h3>${z.edit?'Editar registro':'Registrar pago: compra, gasto o inversión'}</h3>${pu?`
+   <div class="g2"><label class="f">Categoría<select id="gK">${CATG.map(([c,t])=>`<option data-t="${t}"${geCat===c?' selected':''}>${c}</option>`).join('')}</select></label><label class="f">Tipo<select id="gT">${Object.entries(TIPOS).map(([k,l])=>`<option value="${k}"${(ge.tipo||(CATG.find(c=>c[0]===geCat)||[])[1])===k?' selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="f">Concepto<input id="gC" value="${esc(ge.concepto||'')}" placeholder="Ej. Tarima de 5,460 paletas" autocomplete="off"></label><label class="f">Monto pagado (MXN)<input id="gM" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(ge.monto??'')}"></label>
+   <label class="f">Fecha de pago<input id="gF" type="date" value="${esc(ge.fecha||today())}"></label><label class="f">Sucursal<select id="gS">${[['General','General (ambas)'],['CDMX','CDMX'],['QRO','Querétaro']].map(([k,l])=>`<option value="${k}"${(ge.suc||'General')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
    <label class="ck" style="margin-top:10px"><input type="checkbox" id="gR"${ge.recurrente?' checked':''}> Se repite cada mes (renta, sueldos, luz…)</label>
-   <label class="f" style="max-width:260px">Hasta qué mes (opcional, si es recurrente)<input id="gH" type="month" value="${esc(ge.hasta||'')}"></label>
-   <label class="f">Notas (opcional)<input id="gN" value="${esc(ge.notas||'')}" autocomplete="off"></label>
-   <div class="row" style="margin-top:12px"><button type="button" class="btn p grow" data-fz="save">${z.edit?'Guardar cambios':'Registrar gasto'}</button>${z.edit?'<button type="button" class="btn" data-fz="cancel">Cancelar</button>':''}</div>
-   <p class="empty" style="font-size:13px;margin:8px 0 0">No registres aquí la compra de paletas ni el flete: ya entran como costo de lo vendido (${mxn(costoReal())} por paleta).</p>`:'<p class="empty">Solo lectura: José Ignacio debe activar tu permiso de edición para registrar gastos.</p>'}</div>
-  <div class="card"><div class="row"><h3 class="grow">Gastos del periodo</h3>${lista.length?'<button type="button" class="btn" data-fz="csv">Descargar CSV</button>':''}</div>${lista.length?`<div class="list">${lista.map(g=>`<div><div class="who"><b>${esc(g.concepto||g.categoria)}</b><small>${g.recurrente?'Mensual · '+MES(new Date(Math.floor(g._mes/12),g._mes%12,1).getTime()):fdia(g.fecha)} · ${esc(g.categoria||'Otros')} · ${g.tipo==='variable'?'Variable':'Fijo'} · ${g.suc&&g.suc!=='General'?SUC[g.suc]:'General'}${g.notas?' · '+esc(g.notas):''}</small></div><b class="r">${mxn(num(g.monto))}</b>${pu?`<button type="button" class="btn" data-fz="edit" data-id="${esc(g.id)}">Editar</button><button type="button" class="btn" data-fz="del" data-id="${esc(g.id)}">Borrar</button>`:''}</div>`).join('')}</div>`:'<p class="empty">Sin gastos registrados en este periodo.</p>'}</div>`};
+   <label class="f" style="max-width:260px">Hasta qué mes (opcional)<input id="gH" type="month" value="${esc(ge.hasta||'')}"></label>
+   <label class="f">Notas (opcional)<input id="gN" value="${esc(ge.notas||'')}" autocomplete="off" placeholder="Proveedor, factura, número de paletas…"></label>
+   <div class="row" style="margin-top:12px"><button type="button" class="btn p grow" data-fz="save">${z.edit?'Guardar cambios':'Registrar'}</button>${z.edit?'<button type="button" class="btn" data-fz="cancel">Cancelar</button>':''}</div>
+   <p class="empty" style="font-size:13px;margin:8px 0 0"><b>Compras de paletas y fletes</b> cuentan en la utilidad real (efectivo) y en la recuperación de la inversión. En las utilidades bruta, operativa y neta el producto entra como costo de lo vendido (${mxn(costoReal())} por paleta), para no contarlo doble.</p>`:'<p class="empty">Solo lectura: José Ignacio debe activar tu permiso de edición para registrar pagos.</p>'}</div>
+  <div class="card"><div class="row"><h3 class="grow">Pagos registrados en el periodo</h3>${lista.length?'<button type="button" class="btn" data-fz="csv">Descargar CSV</button>':''}</div>${lista.length?`<div class="list">${lista.map(g=>`<div><div class="who"><b>${esc(g.concepto||g.categoria)}</b><small>${g.recurrente?'Mensual · '+MES(new Date(Math.floor(g._mes/12),g._mes%12,1).getTime()):fdia(g.fecha)} · ${esc(g.categoria||'Otros')} · ${TIPOS[tipoDe(g)]} · ${g.suc&&g.suc!=='General'?SUC[g.suc]:'General'}${g.notas?' · '+esc(g.notas):''}</small></div><b class="r">${mxn(num(g.monto))}</b>${pu?`<button type="button" class="btn" data-fz="edit" data-id="${esc(g.id)}">Editar</button><button type="button" class="btn" data-fz="del" data-id="${esc(g.id)}">Borrar</button>`:''}</div>`).join('')}</div>`:'<p class="empty">Sin pagos registrados en este periodo.</p>'}</div>`};
+view.addEventListener('change',e=>{if(e.target.id==='gK'&&S.tab==='finanzas'){const t=e.target.selectedOptions[0]?.dataset.t;if(t&&$('#gT'))$('#gT').value=t}});
 view.addEventListener('click',async e=>{const b=e.target.closest('[data-fz]');if(!b||S.tab!=='finanzas')return;const k=b.dataset.fz,z=S.fz;
   if(k==='per'){z.per=b.dataset.k;if(z.per==='custom'&&!z.desde){z.desde=isoD(moStart());z.hasta=today()}draw();return}
   if(k==='cancel'){z.edit='';draw();return}
@@ -564,7 +600,7 @@ view.addEventListener('click',async e=>{const b=e.target.closest('[data-fz]');if
     const g={concepto,monto,fecha:q('#gF').value,categoria:q('#gK').value,tipo:q('#gT').value,suc:q('#gS').value,recurrente:q('#gR').checked,hasta:q('#gR').checked?q('#gH').value:'',notas:q('#gN').value.trim(),por:CALI.email,ts:Date.now()};
     const ok=await W(()=>z.edit?db.collection('gastos').doc(z.edit).set({...(S.gastos.find(x=>x.id===z.edit)||{}),...g,id:undefined}):db.collection('gastos').add({...g,creado:Date.now()}),z.edit?'Gasto actualizado':'Gasto registrado');if(ok){z.edit='';draw()}return}
   if(k==='csv'){const[a,b2]=fzRange();const R=fzCalc(a,b2,S.f);const cell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-    const rows=[['Concepto','Monto','Fecha / mes','Categoría','Tipo','Sucursal','Mensual','Notas'],...R.gs.map(g=>[g.concepto,num(g.monto),g.recurrente?MES(new Date(Math.floor(g._mes/12),g._mes%12,1).getTime()):g.fecha,g.categoria,g.tipo,g.suc||'General',g.recurrente?'Sí':'No',g.notas]),[],['Ventas',R.venta],['Costo de paletas',R.costo],['Margen bruto',R.bruto],['Comisiones',R.com],['Cortesías',R.cort],['Gastos',R.gastos],['Utilidad neta',R.neta]];
+    const rows=[['Concepto','Monto','Fecha / mes','Categoría','Tipo','Sucursal','Mensual','Notas'],...R.gs.map(g=>[g.concepto,Math.round(num(g.monto)*R.peso(g)*100)/100,g.recurrente?MES(new Date(Math.floor(g._mes/12),g._mes%12,1).getTime()):g.fecha,g.categoria,TIPOS[tipoDe(g)],g.suc||'General',g.recurrente?'Sí':'No',g.notas]),[],['Ventas',R.venta],['Costo de paletas vendidas',R.costo],['Utilidad bruta',R.bruta],['Comisiones',R.com],['Cortesías',R.cort],['Gastos fijos',R.fijo],['Gastos variables',R.variable],['Utilidad operativa',R.oper],['Impuestos e intereses',R.noop],['Utilidad neta',R.neta],['Compras de paletas y fletes',R.compra],['Inversión en equipo',R.inversion],['Utilidad real (efectivo)',R.real]];
     const blob=new Blob(['﻿'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'});dl.save({filename:`Finanzas Cali-Ice ${isoD(a)} a ${isoD(b2-1)}.csv`,data:blob}).then(()=>toast('CSV descargado'),()=>{})}
 });
 view.addEventListener('change',e=>{const k=e.target.dataset.fzv;if(!k||S.tab!=='finanzas')return;S.fz[k]=e.target.value;draw()});
@@ -589,16 +625,16 @@ function openForm(title,fields,vals,save,del){
   $('#sheet').hidden=false;setTimeout(()=>f.querySelector('input,select')?.focus(),30);
 }
 function desglose(k){
-  const from=k==='sem'?wkStart():moStart();const vs=byF(S.ventas).filter(v=>fv(v)>=from).sort((a,b)=>fv(b)-fv(a));
+  const from=k==='sem'?wkStart():k==='anio'?new Date(new Date().getFullYear(),0,1).getTime():k==='todo'?0:moStart();const vs=byF(S.ventas).filter(v=>fv(v)>=from).sort((a,b)=>fv(b)-fv(a));
   const tot=vs.reduce((a,v)=>a+num(v.total),0),pz=vs.reduce((a,v)=>a+num(v.pz),0);
   const grp=(f)=>{const o={};vs.forEach(v=>{const g=f(v);o[g]=o[g]||{t:0,n:0,pz:0};o[g].t+=num(v.total);o[g].n++;o[g].pz+=num(v.pz)});return Object.entries(o).sort((a,b)=>b[1].t-a[1].t)};
   const fl={};vs.forEach(v=>(v.items||[]).forEach(i=>{fl[i.nombre]=(fl[i.nombre]||0)+num(i.cant)}));
   const tbl=(t,rows)=>rows.length?`<h4 style="margin:14px 0 4px">${t}</h4><div class="sum">${rows.map(([g,o])=>`<div><span>${esc(g)} <small style="color:var(--mut)">· ${o.n} venta${o.n===1?'':'s'} · ${o.pz} pz</small></span><b>${mxn(o.t)}</b></div>`).join('')}</div>`:'';
   const dias={};vs.forEach(v=>{const d=isoD(fv(v));(dias[d]=dias[d]||[]).push(v)});
-  const f=$('#sf');$('#shT').textContent=k==='sem'?'Ventas de esta semana':'Ventas de '+MES(Date.now());
+  const f=$('#sf');$('#shT').textContent=k==='sem'?'Ventas de esta semana':k==='anio'?'Ventas del año '+new Date().getFullYear():k==='todo'?'Ventas totales desde el inicio':'Ventas de '+MES(Date.now());
   f.innerHTML=`<p class="empty" style="margin:0;font-size:14px">Solo ventas pagadas, por fecha de pago${S.f?' · '+SUC[S.f]:''}. Los pedidos sin pagar no se suman.</p>
   <div class="sum"><div class="tot"><span>Total</span><span class="r">${mxn(tot)}</span></div><div><span>Ventas</span><b>${vs.length}</b></div><div><span>Paletas</span><b>${pz}</b></div><div><span>Ticket promedio</span><b>${vs.length?mxn(tot/vs.length):'—'}</b></div></div>
-  ${tbl('Por sucursal',grp(v=>SUC[v.suc]||v.suc||'—'))}${tbl('Por quién vendió',grp(v=>v.vendedorNombre||(v.refNombre?v.refNombre+' (referido)':'Directa / tienda')))}${tbl('Por forma de pago',grp(v=>v.pago||'Sin especificar'))}
+  ${k==='todo'||k==='anio'?tbl(k==='todo'?'Por año':'Por mes',grp(v=>k==='todo'?String(new Date(fv(v)).getFullYear()):MES(fv(v)))):''}${tbl('Por sucursal',grp(v=>SUC[v.suc]||v.suc||'—'))}${tbl('Por quién vendió',grp(v=>v.vendedorNombre||(v.refNombre?v.refNombre+' (referido)':'Directa / tienda')))}${tbl('Por forma de pago',grp(v=>v.pago||'Sin especificar'))}
   ${Object.keys(fl).length?`<h4 style="margin:14px 0 4px">Paletas por sabor</h4><div class="sum">${Object.entries(fl).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<div><span>${esc(n)}</span><b>${c}</b></div>`).join('')}</div>`:''}
   <h4 style="margin:14px 0 4px">Ventas día por día</h4>${Object.entries(dias).map(([d,a])=>`<p style="margin:10px 0 4px;font-weight:800">${fdia(d)} · ${mxn(a.reduce((x,v)=>x+num(v.total),0))}</p>${a.map(v=>`<button type="button" class="ped" data-x="ver" data-id="${esc(v.id)}"><span class="row" style="gap:8px"><b class="grow" style="text-align:left">${esc(v.clienteNombre||'Público general')}</b><b class="r">${mxn(v.total)}</b></span><small>${esc(itemsTxt(v))}</small><small>${SUC[v.suc]||''} · ${esc(v.pago||'')}${v.vendedorNombre?' · '+esc(v.vendedorNombre):''}${isoD(fv(v))!==isoD(v.ts)?' · pedido el '+fdate(v.ts):''}</small></button>`).join('')}`).join('')||'<p class="empty">Sin ventas pagadas en este periodo.</p>'}
   <button type="button" class="btn" data-x="close" style="margin-top:12px">Cerrar</button>`;
