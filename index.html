@@ -245,11 +245,15 @@ T.inicio=()=>{
   const last=[...vs].sort((a,b)=>b.ts-a.ts).slice(0,15);
   const venc=byF(S.pedidos).filter(v=>isAp(v)&&!vivo(v)).length,pr=byF(S.pedidos).filter(v=>vivo(v)&&vence(v)-Date.now()<24*3600e3).length;
   return `${S.productos.length?'':'<p class="note w">Empieza en <b>Ajustes</b>: da de alta tus sabores, precios e inventario.</p>'}${venc||pr?`<p class="note w">${venc?`<b>${venc} apartado${venc>1?'s':''} vencido${venc>1?'s':''}</b>. `:''}${pr?`${pr} apartado${pr>1?'s':''} vence${pr>1?'n':''} en menos de 24 h. `:''}<button class="btn" data-a="goAp" style="min-height:34px">Ver apartadas</button></p>`:''}
+  ${(()=>{const nc=byF(S.pedidos).filter(v=>est(v)==='nuevo').sort((x,y)=>x.ts-y.ts);if(!nc.length)return '';
+   const hace=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} día${Math.round(m/1440)>1?'s':''}`};
+   return `<div class="card" style="border:2px solid var(--sun);margin-bottom:14px"><div class="row"><h3 class="grow">${nc.length} solicitud${nc.length>1?'es':''} sin contactar</h3><button class="btn p" data-a="goNC">Ver todas</button></div>
+   <div style="margin-top:8px">${nc.slice(0,5).map(v=>`<button class="ped" data-a="openP" data-id="${esc(v.id)}"><span class="row" style="gap:8px"><b class="grow" style="text-align:left">${esc(v.clienteNombre||'Sin nombre')}</b>${v.origen==='tienda'?'<span class="tag">Tienda</span>':v.origen==='whatsapp'?'<span class="tag">WhatsApp</span>':''}<b class="r">${mxn(v.total)}</b></span><small>${esc(itemsTxt(v))}${v.refNombre?' · referido por '+esc(v.refNombre):''}</small><small>${hace(v.ts)} · ${SUC[v.suc]||''}${v.clienteTel?' · '+esc(v.clienteTel):''}</small></button>`).join('')}${nc.length>5?`<p class="empty" style="margin:6px 0 0">y ${nc.length-5} más…</p>`:''}</div></div>`})()}
   <div class="kpis">
    <div class="kpi hot"><span>Ventas esta semana</span><b>${mxn(sum(wk,'total'))}</b><span>${sum(wk,'pz')} paletas</span></div>
    <div class="kpi sol"><span>Ventas del mes</span><b>${mxn(sum(mo,'total'))}</b><span>${mo.length} ventas</span></div>
    <div class="kpi mag"><span>Comisiones por pagar</span><b>${mxn(pend)}</b><span>todas las fechas</span></div>
-   <div class="kpi mar"><span>Clientes por contactar</span><b>${dueN}</b><span><button class="btn" data-a="goDue" style="min-height:36px;margin-top:4px">Ver lista</button></span></div>
+   <div class="kpi mar"><span>Recordatorio de pedido</span><b>${dueN}</b><span><button class="btn" data-a="goDue" style="min-height:36px;margin-top:4px">Ver lista</button></span></div>
   </div>
   ${(()=>{const cm=byF(S.cortesias).filter(x=>x.ts>=m);const n=cm.reduce((a,x)=>a+num(x.pz),0);return n?`<p class="note">Cortesías este mes: <b>${n} paletas</b> regaladas · costo real ${mxn(cm.reduce((a,x)=>a+num(x.costo),0))}. <button class="btn" data-a="goC" style="min-height:34px">Ver cortesías</button></p>`:''})()}
   ${(()=>{const ds=S.equipo.filter(e=>e.tipo==='distribuidor'&&e.activo!==false);const sucs=Object.keys(SUC).filter(k=>!S.f||S.f===k);
@@ -425,16 +429,16 @@ async function setEstado(v,ne){
   showPedido(v.id);
 }
 T.clientes=()=>`<div class="row"><h2 class="grow">Clientes</h2><button class="btn p" data-a="newCli">+ Nuevo cliente</button></div>
-  <p class="note" style="margin-top:12px">Los clientes entran solos a esta lista cuando registras una venta con teléfono y dirección. <b>Por contactar</b> = aceptaron recibir promos y no les escribes desde hace 7 días o más. El botón de WhatsApp abre el chat con el mensaje semanal ya escrito; tú le das enviar.</p>
+  <p class="note" style="margin-top:12px">Los clientes entran solos a esta lista cuando registras una venta con teléfono y dirección. <b>Recordatorio de pedido</b> = clientes que aceptaron recibir promos y a quienes no les has mandado recordatorio para volver a pedir desde hace 7 días o más. El botón de WhatsApp abre el chat con el mensaje semanal ya escrito; tú le das enviar.</p>
   <input id="q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(S.q)}" aria-label="Buscar cliente">
-  <div class="chips">${[['todos','Todos'],['due','Por contactar'],['noopt','Sin permiso de promos']].map(([k,l])=>`<button data-a="cf" data-k="${k}" aria-pressed="${S.cf===k}">${l}</button>`).join('')}</div>
+  <div class="chips">${[['todos','Todos'],['due','Recordatorio de pedido'],['noopt','Sin permiso de promos']].map(([k,l])=>`<button data-a="cf" data-k="${k}" aria-pressed="${S.cf===k}">${l}</button>`).join('')}</div>
   <div class="card list" id="cl"></div>`;
 function cliList(){
   const q=S.q.toLowerCase();let a=byF(S.clientes).filter(c=>!q||String(c.nombre).toLowerCase().includes(q)||String(c.tel).includes(q));
   if(S.cf==='due')a=a.filter(due);if(S.cf==='noopt')a=a.filter(c=>!c.optin);
   a.sort((x,y)=>String(x.nombre).localeCompare(y.nombre));
   const el=$('#cl');if(!el)return;
-  el.innerHTML=a.length?a.map(c=>{const w=waLink(c);return `<div><div class="who"><b>${esc(c.nombre)}</b> ${due(c)?'<span class="tag hot">Por contactar</span>':''}${c.tipo?`<span class="tag">${esc(c.tipo)}</span>`:''}${c.referidoPor?`<span class="tag">ref. ${esc(S.equipo.find(e=>e.id===c.referidoPor)?.nombre||'—')}</span>`:''}<small>${SUC[c.suc]||''} · ${esc(c.tel||'sin teléfono')} · ${esc(c.dir||'sin dirección')} · compró ${mxn(cliTotal(c.id))} · última ${fdate(c.ultimaCompra)} · contactado ${fdate(c.contacto)}</small></div>${w&&c.optin?`<a class="wa" href="${w}" target="_blank" rel="noopener" data-a="wa" data-id="${esc(c.id)}">WhatsApp</a>`:''}${maps(c.dir,c.suc)}<button class="btn" data-a="editCli" data-id="${esc(c.id)}">Editar</button></div>`}).join(''):'<p class="empty">No hay clientes con este filtro.</p>';
+  el.innerHTML=a.length?a.map(c=>{const w=waLink(c);return `<div><div class="who"><b>${esc(c.nombre)}</b> ${due(c)?'<span class="tag hot">Recordatorio de pedido</span>':''}${c.tipo?`<span class="tag">${esc(c.tipo)}</span>`:''}${c.referidoPor?`<span class="tag">ref. ${esc(S.equipo.find(e=>e.id===c.referidoPor)?.nombre||'—')}</span>`:''}<small>${SUC[c.suc]||''} · ${esc(c.tel||'sin teléfono')} · ${esc(c.dir||'sin dirección')} · compró ${mxn(cliTotal(c.id))} · última ${fdate(c.ultimaCompra)} · contactado ${fdate(c.contacto)}</small></div>${w&&c.optin?`<a class="wa" href="${w}" target="_blank" rel="noopener" data-a="wa" data-id="${esc(c.id)}">WhatsApp</a>`:''}${maps(c.dir,c.suc)}<button class="btn" data-a="editCli" data-id="${esc(c.id)}">Editar</button></div>`}).join(''):'<p class="empty">No hay clientes con este filtro.</p>';
 }
 T.equipo=()=>{
   const m=moStart();
@@ -617,6 +621,7 @@ document.addEventListener('click',e=>{
   else if(a==='salirPrev'){S.prev='';S.tab='equipo';draw()}
   else if(a==='goEq'){S.tab='equipo';draw();scrollTo(0,0)}
   else if(a==='goAp'){S.tab='pedidos';S.pv='apartadas';draw()}
+  else if(a==='goNC'){S.tab='pedidos';S.pv='lista';S.pf='nuevo';draw()}
   else if(a==='pv'){S.pv=b.dataset.k;draw()}
   else if(a==='pf'){S.pf=b.dataset.k;draw()}
   else if(a==='ad'){S.ad=b.dataset.k;draw()}
