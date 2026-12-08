@@ -2,7 +2,7 @@
 (()=>{
 const SB_URL='https://vfgcejjuophapesjzhpj.supabase.co',SB_KEY='sb_publishable_UKIXP1-u3Hl-uHrr9FTe1Q_wU4P4jdA';
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-const CALI=window.CALI={sb,uid:null,email:'',rol:'',activo:false,lector:false,puede:false,perfiles:[],onPerfiles:null};
+const CALI=window.CALI={diag:{},sb,uid:null,email:'',rol:'',activo:false,lector:false,puede:false,perfiles:[],onPerfiles:null};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const perm=e=>{const x=new Error(e&&e.message||'sin permiso');x.code='invalid_argument';return x};
 const chk=(r)=>{if(r.error){if(r.error.code==='42501'||/row-level security/i.test(r.error.message||''))throw perm(r.error);throw r.error}return r.data};
@@ -15,9 +15,10 @@ function ensureChan(){if(chan)return;chan=sb.channel('docs-rt').on('postgres_cha
   const r=(p.new&&p.new.col)?p.new:p.old;if(!r||!CACHE[r.col])return;
   if(p.eventType==='DELETE')CACHE[r.col].delete(r.id);else CACHE[r.col].set(r.id,r.data);emit(r.col)}).subscribe()}
 const loading={};
-function loadCol(col){if(loading[col])return loading[col];return loading[col]=(async()=>{const m=new Map();let from=0;
+function loadCol(col){if(loading[col])return loading[col];CALI.diag[col]='cargando';return loading[col]=(async()=>{const m=new Map();let from=0;try{
   for(;;){const d=chk(await sb.from('docs').select('id,data').eq('col',col).order('id').range(from,from+999));d.forEach(r=>m.set(r.id,r.data));if(d.length<1000)break;from+=1000}
-  CACHE[col]=m;return m})()}
+  }catch(e){CALI.diag[col]='error: '+(e&&(e.message||e.code)||e);delete loading[col];throw e}
+  CACHE[col]=m;CALI.diag[col]='ok ('+m.size+')';return m})()}
 const where=path=>{const p=String(path).split('/');return p[0]==='portal'?{col:'portal',id:p[1],owner:p[1]}:{col:p[0],id:p[1]}};
 
 function docRef(col,id,owner){return{

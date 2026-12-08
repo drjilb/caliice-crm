@@ -708,9 +708,10 @@ function portal(){
 
 // ---------- arranque ----------
 const st=$('#status');
-const timer=setTimeout(()=>{st.textContent='No se pudo conectar todavía; lo que ves puede no estar al día.';st.classList.add('w')},12000);
+const diagTxt=()=>{const d=(window.CALI&&CALI.diag)||{};const k=Object.keys(d).filter(c=>!/^ok/.test(d[c]));return k.length?' Detalle: '+k.map(c=>c+' → '+d[c]).join(' · '):''};
+const timer=setTimeout(()=>{st.textContent='No se pudo conectar todavía; lo que ves puede no estar al día.'+diagTxt();st.classList.add('w')},12000);
 let got=0;const done=()=>{if(++got>=8){clearTimeout(timer);st.hidden=true}};
-const fail=()=>{clearTimeout(timer);st.hidden=false;st.classList.add('w');st.textContent='Se perdió la conexión con los datos. Vuelve a abrir la página.'};
+const fail=e=>{clearTimeout(timer);st.hidden=false;st.classList.add('w');st.textContent='Se perdió la conexión con los datos. Vuelve a abrir la página.'+(e&&(e.message||e.code)?' ('+(e.message||e.code)+')':'')+diagTxt()};
 Promise.all(['user','db','room','downloads'].map(n=>claude.use(n).catch(()=>null))).then(async([u,d,r,dw])=>{
   user=u;db=d;room=r;dl=dw;
   ADMIN=u?await u.canEdit():false;
