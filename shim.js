@@ -78,19 +78,35 @@ const READY=(async()=>{
   return true})();
 
 function sessionBar(){const f=document.createElement('p');f.className='note';f.style.cssText='max-width:1080px;margin:10px auto 0;text-align:center;font-size:13px';
-  f.innerHTML=`Sesión: ${esc(CALI.email)}${CALI.rol==='editor'&&!CALI.activo?' · <b>solo lectura</b> (José Ignacio debe activar tu permiso de edición)':''} · <button type="button" class="btn" id="salir" style="min-height:32px;padding:0 10px;font-size:13px">Salir</button>`;
-  document.querySelector('main').appendChild(f);f.querySelector('#salir').onclick=async()=>{await sb.auth.signOut();location.reload()}}
+  f.innerHTML=`Sesión: ${esc(CALI.email)}${CALI.rol==='editor'&&!CALI.activo?' · <b>solo lectura</b> (José Ignacio debe activar tu permiso de edición)':''} · <button type="button" class="btn" id="cpass" style="min-height:32px;padding:0 10px;font-size:13px">Crear contraseña</button> <button type="button" class="btn" id="salir" style="min-height:32px;padding:0 10px;font-size:13px">Salir</button>`;
+  document.querySelector('main').appendChild(f);f.querySelector('#cpass').onclick=cambiarPass;f.querySelector('#salir').onclick=async()=>{await sb.auth.signOut();location.reload()}}
 
 function showLogin(){
   const st=document.getElementById('status');if(st)st.hidden=true;
   const v=document.getElementById('view');
   v.innerHTML=`<div class="card" style="max-width:460px;margin:30px auto"><h2>Entrar a Cali~Ice</h2>
-  <p style="margin:6px 0 0">Escribe tu correo y te mandamos un link para entrar. No necesitas contraseña.</p>
-  <form id="lg"><label class="f">Correo<input id="lgM" type="email" autocomplete="email" required></label>
-  <button class="btn p" style="width:100%;margin-top:12px">Mandarme el link</button></form><p id="lgS" class="note" hidden></p></div>`;
-  document.getElementById('lg').onsubmit=async e=>{e.preventDefault();const m=document.getElementById('lgM').value.trim();const s=document.getElementById('lgS');const b=e.target.querySelector('button');b.disabled=true;
-    const {error}=await sb.auth.signInWithOtp({email:m,options:{emailRedirectTo:location.origin+location.pathname}});
-    s.hidden=false;s.classList.toggle('w',!!error);s.textContent=error?(/rate|seconds/i.test(error.message)?'Espera un minuto antes de pedir otro link.':'No se pudo mandar el link. Revisa el correo e intenta de nuevo.'):`Listo. Revisa ${m} (y la carpeta de spam) y abre el link desde este mismo teléfono o computadora.`;b.disabled=false}}
+  <form id="lg"><label class="f">Correo<input id="lgM" type="email" autocomplete="username" required></label>
+  <label class="f">Contraseña<input id="lgP" type="password" autocomplete="current-password" required minlength="6"></label>
+  <button class="btn p" style="width:100%;margin-top:12px">Entrar</button></form><p id="lgS" class="note" hidden></p>
+  <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">¿Primera vez o no tienes contraseña?</summary>
+  <p style="margin:8px 0 0;font-size:15px">Te mandamos un link al correo para entrar. Ya adentro, crea tu contraseña en "Crear contraseña" (abajo de la página) y la próxima vez entras directo.</p>
+  <button type="button" class="btn" id="lgL" style="width:100%;margin-top:10px">Mandarme el link al correo</button></details></div>`;
+  const msg=(t,w)=>{const s=document.getElementById('lgS');s.hidden=false;s.classList.toggle('w',!!w);s.textContent=t};
+  document.getElementById('lg').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
+    const {error}=await sb.auth.signInWithPassword({email:document.getElementById('lgM').value.trim(),password:document.getElementById('lgP').value});
+    b.disabled=false;if(error){msg(/invalid/i.test(error.message)?'Correo o contraseña incorrectos. Si nunca has creado contraseña, usa "Mandarme el link al correo".':'No se pudo entrar: '+error.message,true);return}location.reload()};
+  document.getElementById('lgL').onclick=async()=>{const m=document.getElementById('lgM').value.trim();if(!m){msg('Escribe tu correo arriba.',true);return}const b=document.getElementById('lgL');b.disabled=true;
+    const {error}=await sb.auth.signInWithOtp({email:m,options:{emailRedirectTo:location.origin+location.pathname}});b.disabled=false;
+    msg(error?(/rate|limit|seconds|429/i.test(error.message+error.status)?'El sistema de correos solo permite mandar pocos links por hora. Entra con tu contraseña, o espera hasta una hora y vuelve a intentar.':'No se pudo mandar el link: '+error.message):`Listo. Revisa ${m} (y la carpeta de spam) y abre el link desde este mismo dispositivo.`,!!error)}}
+
+function cambiarPass(){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:9999;background:#0008;display:grid;place-items:center;padding:16px';
+  o.innerHTML=`<form class="card" role="dialog" aria-modal="true" style="max-width:380px;width:100%;margin:0"><h3>Crear o cambiar contraseña</h3><input type="email" autocomplete="username" value="${esc(CALI.email)}" hidden>
+  <label class="f">Nueva contraseña (mínimo 8)<input id="np1" type="password" autocomplete="new-password" minlength="8" required></label><label class="f">Repítela<input id="np2" type="password" autocomplete="new-password" minlength="8" required></label>
+  <p id="npS" class="note w" hidden></p><div class="row" style="margin-top:12px"><button class="btn p grow">Guardar</button><button type="button" class="btn" id="npX">Cancelar</button></div></form>`;
+  document.body.appendChild(o);const f=o.querySelector('form'),e1=o.querySelector('#np1'),s=o.querySelector('#npS');setTimeout(()=>e1.focus(),30);
+  o.querySelector('#npX').onclick=()=>o.remove();
+  f.onsubmit=async ev=>{ev.preventDefault();const a=e1.value,b=o.querySelector('#np2').value;if(a.length<8||a!==b){s.hidden=false;s.textContent=a!==b?'Las contraseñas no coinciden.':'Usa al menos 8 caracteres.';return}
+    const {error}=await sb.auth.updateUser({password:a});if(error){s.hidden=false;s.textContent='No se pudo guardar: '+error.message;return}o.remove();alert('Contraseña guardada. La próxima vez entra con tu correo y contraseña.')}}
 
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sb.auth.getSession().then(r=>{const ex=r.data?.session?.expires_at;if(ex&&ex*1000-Date.now()<120000)sb.auth.refreshSession()})});
 const API={user,db,room,downloads};
