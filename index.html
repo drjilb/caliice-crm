@@ -139,7 +139,8 @@ const flavor=n=>{n=String(n).toLowerCase();return /chamoy/.test(n)?'#c2410c':/ch
 const fullDir=(d,suc)=>{d=String(d||'').trim();if(!d)return'';const reg=suc==='QRO'?'Querétaro':'Ciudad de México';return /m[eé]xico|cdmx|quer[eé]taro|qro|jalisco|edomex|estado de/i.test(d)?d:d+', '+reg};
 const maps=(d,suc)=>{const q=encodeURIComponent(fullDir(d,suc));return q?`<a class="map g" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Google Maps</a><a class="map z" href="https://waze.com/ul?q=${q}&navigate=yes" target="_blank" rel="noopener">Waze</a>`:''};
 const EST=[['nuevo','No contactado','#e34586'],['contactado','Contactado','#3a8dc1'],['agendado','Agendado','#e8960c'],['entregado','Entregado','#2e9d6a'],['cancelado','Cancelado','#8a7a80']];
-const est=v=>v.estado||'entregado';const estL=e=>(EST.find(x=>x[0]===e)||EST[3])[1];const estC=e=>(EST.find(x=>x[0]===e)||EST[3])[2];
+const est=v=>v.estado||'entregado';
+const fv=v=>num(v.pagadoTs)||num(v.ts); // la venta cuenta el día que se pagóconst estL=e=>(EST.find(x=>x[0]===e)||EST[3])[1];const estC=e=>(EST.find(x=>x[0]===e)||EST[3])[2];
 const chip=e=>`<span class="tag" style="background:${estC(e)};color:#fff">${estL(e)}</span>`;
 const folio=v=>'CI-'+String(v.id||'').slice(-6).toUpperCase();
 const FRANJAS=['','8:00–11:00','11:00–14:00','14:00–17:00','17:00–20:00'];
@@ -184,7 +185,7 @@ function showConsig(did,modo){
     else if(k==='okVen'){const items=read();const pz=items.reduce((a,i)=>a+i.cant,0);if(!pz){toast('Escribe cuántas vendió');return}
       const over=items.find(i=>i.cant>(bal.find(x=>x.id===i.id)||{}).cant);if(over){toast('Vendió más '+over.nombre+' de las que tiene en consignación');return}
       const pr=precioVol(e,pz);const sub=items.reduce((a,i)=>a+i.cant*i.precio,0),total=pz*pr.p,pag=f.querySelector('#cvPag').checked;
-      const v={fecha:today(),ts:Date.now(),suc:e.suc||'CDMX',consigna:true,vendedorId:e.id,vendedorNombre:e.nombre,refId:'',refNombre:'',comId:'',tipo:'distribuidor',clienteId:'',clienteNombre:'Consignación · '+e.nombre,clienteTel:'',clienteDir:'',items,pz,sub,desc:sub-total,total,com:0,promo:'',pago:'Consignación',comPagada:true,estado:'entregado',entFecha:'',entFranja:'',entQuien:'',pagado:pag,apartadoTs:0,precioEsp:0,reventa:num(e.reventa),log:[{ts:Date.now(),t:`Liquidación de consignación · ${pz} paletas a ${mxn(pr.p)} c/u (${pr.nota})`}]};
+      const v={fecha:today(),ts:Date.now(),suc:e.suc||'CDMX',consigna:true,vendedorId:e.id,vendedorNombre:e.nombre,refId:'',refNombre:'',comId:'',tipo:'distribuidor',clienteId:'',clienteNombre:'Consignación · '+e.nombre,clienteTel:'',clienteDir:'',items,pz,sub,desc:sub-total,total,com:0,promo:'',pago:'Consignación',comPagada:true,estado:'entregado',entFecha:'',entFranja:'',entQuien:'',pagado:pag,apartadoTs:0,...(pag?{pagadoTs:Date.now()}:{}),precioEsp:0,reventa:num(e.reventa),log:[{ts:Date.now(),t:`Liquidación de consignación · ${pz} paletas a ${mxn(pr.p)} c/u (${pr.nota})`}]};
       const ok=await W(()=>db.collection('ventas').add(v),`Venta registrada: ${pz} paletas · ${mxn(total)}`);if(ok)showConsig(did)}};
   $('#sheet').hidden=false;
 }
@@ -235,11 +236,11 @@ function calc(){
 const T={};
 T.inicio=()=>{
   const vs=byF(S.ventas),w=wkStart(),m=moStart();
-  const wk=vs.filter(v=>v.ts>=w),mo=vs.filter(v=>v.ts>=m);
+  const wk=vs.filter(v=>fv(v)>=w),mo=vs.filter(v=>fv(v)>=m);
   const sum=(a,k)=>a.reduce((s,v)=>s+num(v[k]),0);
   const pend=sum(vs.filter(v=>!v.comPagada),'com');
   const dueN=byF(S.clientes).filter(due).length;
-  const sucs=Object.keys(SUC).map(k=>[k,sum(S.ventas.filter(v=>v.ts>=w&&v.suc===k),'total')]);const mx=Math.max(1,...sucs.map(s=>s[1]));
+  const sucs=Object.keys(SUC).map(k=>[k,sum(S.ventas.filter(v=>fv(v)>=w&&v.suc===k),'total')]);const mx=Math.max(1,...sucs.map(s=>s[1]));
   const top={};mo.forEach(v=>{const k=v.vendedorNombre||(v.refNombre?v.refNombre+' (referidos)':'Venta directa');top[k]=(top[k]||0)+num(v.total)});
   const tops=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,6),tmx=Math.max(1,...tops.map(t=>t[1]));
   const last=[...vs].sort((a,b)=>b.ts-a.ts).slice(0,15);
@@ -255,6 +256,7 @@ T.inicio=()=>{
    <div class="kpi mag"><span>Comisiones por pagar</span><b>${mxn(pend)}</b><span>todas las fechas</span></div>
    <div class="kpi mar"><span>Recordatorio de pedido</span><b>${dueN}</b><span><button class="btn" data-a="goDue" style="min-height:36px;margin-top:4px">Ver lista</button></span></div>
   </div>
+  ${(()=>{const pc=byF(S.pedidos).filter(v=>v.pagado===false&&est(v)!=='cancelado'&&!v.consigna);return pc.length?`<p class="note">Por cobrar: <b>${mxn(pc.reduce((a,v)=>a+num(v.total),0))}</b> en ${pc.length} pedido${pc.length>1?'s':''} sin pagar. No se suman a las ventas hasta que se marquen como pagados.</p>`:''})()}
   ${(()=>{const cm=byF(S.cortesias).filter(x=>x.ts>=m);const n=cm.reduce((a,x)=>a+num(x.pz),0);return n?`<p class="note">Cortesías este mes: <b>${n} paletas</b> regaladas · costo real ${mxn(cm.reduce((a,x)=>a+num(x.costo),0))}. <button class="btn" data-a="goC" style="min-height:34px">Ver cortesías</button></p>`:''})()}
   ${(()=>{const ds=S.equipo.filter(e=>e.tipo==='distribuidor'&&e.activo!==false);const sucs=Object.keys(SUC).filter(k=>!S.f||S.f===k);
     const row=k=>{const dk=ds.filter(e=>(e.suc||'CDMX')===k);const cz=dk.reduce((a,e)=>a+consigTot(e.id),0);return `<div class="kpi" style="box-shadow:none;border:1px solid var(--line)"><span>${SUC[k]==='CDMX'?'Ciudad de México':SUC[k]}</span><b>${dk.length} <small style="font-size:16px;font-weight:600">distribuidor${dk.length===1?'':'es'} activo${dk.length===1?'':'s'}</small></b><span>${cz} paletas en consignación${cz?' ('+cajasTxt(cz)+')':''}</span></div>`};
@@ -305,7 +307,7 @@ const prodCard=()=>`<div class="card"><h3>Paletas</h3>${prodsV().length?prodsV()
 T.vender=()=>{
   if(V.modo==='cortesia')return modoBar()+cortesiaForm();
   const c=calc();const cls=[...S.clientes].sort((a,b)=>String(a.nombre).localeCompare(b.nombre));
-  return `${V.edit?'':modoBar()}<div class="card">${V.edit?`<div class="row"><h2 class="grow">Editar venta del ${fdate(S.ventas.find(x=>x.id===V.edit)?.ts)}</h2><button class="btn" data-a="cancelEdit">Cancelar edición</button></div>`:'<h2>Nueva venta</h2>'}<div class="g2" style="margin-top:12px">
+  return `${V.edit?'':modoBar()}<div class="card">${V.edit?`<div class="row"><h2 class="grow">Editar venta del ${fdate(S.pedidos.find(x=>x.id===V.edit)?.ts)}</h2><button class="btn" data-a="cancelEdit">Cancelar edición</button></div>`:'<h2>Nueva venta</h2>'}<div class="g2" style="margin-top:12px">
    <label class="f">Sucursal<select data-v="suc">${Object.entries(SUC).map(([k,l])=>`<option value="${k}"${V.suc===k?' selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">Vende<select data-v="vend"><option value="">Venta directa</option>${S.equipo.filter(e=>e.activo!==false).map(e=>`<option value="${esc(e.id)}"${V.vend===e.id?' selected':''}>${esc(e.nombre)} (${e.tipo==='distribuidor'?'distribuidor':e.tipo==='titular'?'titular '+(e.suc==='QRO'?'Querétaro':'México'):'comisionista'})</option>`).join('')}</select></label>
    ${c.tipo==='distribuidor'?'':`<label class="f">Referido por (QR)<select data-v="ref"><option value="">Nadie</option>${S.equipo.map(e=>`<option value="${esc(e.id)}"${V.ref===e.id?' selected':''}>${esc(e.nombre)}</option>`).join('')}</select></label>
@@ -414,7 +416,7 @@ function showPedido(id){
     else if(k==='edit'){S.peds='';$('#sheet').hidden=true;view.querySelector('[data-a=editV]')||0;editVenta(v.id)}
     else if(k==='est'){const ne=b.dataset.e;if(ne===e)return;await setEstado(v,ne);}
     else if(k==='ent'){const u={entFecha:$('#pf_f').value,entFranja:$('#pf_h').value,entQuien:$('#pf_q').value};if(u.entFecha&&['nuevo','contactado'].includes(e))u.estado='agendado';u.log=log(`Entrega: ${u.entFecha?fdia(u.entFecha):'sin fecha'}${u.entFranja?' · '+u.entFranja:''} · ${u.entQuien?eqName(u.entQuien):'por asignar'}${u.estado?' · '+estL(e)+' → Agendado':''}`);await W(()=>db.collection('ventas').doc(v.id).update(u),'Entrega guardada');showPedido(v.id)}
-    else if(k==='pago'){const np=v.pagado===false;const act=est(v)!=='cancelado'&&!v.consigna;const u=np?{pagado:true,pagadoTs:Date.now(),log:log('Pagado · paletas descontadas del inventario')}:{pagado:false,apartadoTs:Date.now(),log:log('Marcado por cobrar · apartado 96 h')};
+    else if(k==='pago'){const np=v.pagado===false;const act=est(v)!=='cancelado'&&!v.consigna;const u=np?{pagado:true,pagadoTs:Date.now(),log:log('Pagado · paletas descontadas del inventario')}:{pagado:false,pagadoTs:{__delete__:true},apartadoTs:Date.now(),log:log('Marcado por cobrar · apartado 96 h')};
       await W(async()=>{await db.collection('ventas').doc(v.id).update(u);if(act)await adjStock(v.items,v.suc,np?-1:1)},np?'Pagado · descontado del inventario':'Por cobrar · apartado 96 horas');showPedido(v.id)}
     else if(k==='renovar'){await W(()=>db.collection('ventas').doc(v.id).update({apartadoTs:Date.now(),log:log('Apartado renovado 96 horas')}),'Apartado renovado 96 horas');showPedido(v.id)}
     else if(k==='nota'){const t=$('#pf_n').value.trim();if(!t)return;await W(()=>db.collection('ventas').doc(v.id).update({log:log(t)}),'Nota agregada');showPedido(v.id)}};
@@ -442,7 +444,7 @@ function cliList(){
 }
 T.equipo=()=>{
   const m=moStart();
-  const card=e=>{const vs=S.ventas.filter(v=>v.vendedorId===e.id||v.refId===e.id);const mo=vs.filter(v=>v.ts>=m);const pend=S.ventas.filter(v=>comOwner(v)===e.id&&!v.comPagada).reduce((a,v)=>a+num(v.com),0);
+  const card=e=>{const vs=S.ventas.filter(v=>v.vendedorId===e.id||v.refId===e.id);const mo=vs.filter(v=>fv(v)>=m);const pend=S.ventas.filter(v=>comOwner(v)===e.id&&!v.comPagada).reduce((a,v)=>a+num(v.com),0);
     return `<div><div class="who"><b>${esc(e.nombre)}</b> ${e.activo===false?'<span class="tag">Inactivo</span>':''}${e.uid?'<span class="tag hot">Panel activo</span>':''}${e.ig&&/^[A-Za-z0-9._]{1,30}$/.test(e.ig)?`<a class="tag" style="text-decoration:none;color:inherit" href="https://www.instagram.com/${e.ig}/" target="_blank" rel="noopener">@${esc(e.ig)}</a>`:''}${e.tipo==='distribuidor'?`<span class="tag" style="background:${e.refri?'#3a8dc1':'var(--soft)'};color:${e.refri?'#fff':'inherit'}">${esc(listaN(e))}</span>${num(e.reventa)?`<span class="tag">Revende a ${mxn(e.reventa)}</span>`:''}`:''}<small>${SUC[e.suc]||''} · ${esc(e.tel||'sin teléfono')}${e.tipo==='distribuidor'&&e.refri&&e.refriNota?' · refri: '+esc(e.refriNota):''} · código ${esc(refCode(e))} · comisión ${e.comTipo==='monto'?mxn(e.com)+' por paleta':num(e.com)+'% de la venta'}</small><small>Este mes: ${mxn(mo.reduce((a,v)=>a+num(v.total),0))} · ${mo.reduce((a,v)=>a+num(v.pz),0)} pzas · ${mo.filter(v=>v.refId===e.id).length} por QR · <b style="color:var(--ink)">por pagar ${mxn(pend)}</b></small></div>${e.uid?`<button class="btn" data-a="unlink" data-id="${esc(e.id)}">${armed==='u'+e.id?'¿Quitar acceso?':'Quitar acceso al panel'}</button>`:''}${e.tipo==='distribuidor'?`<button class="btn g" data-a="consig" data-id="${esc(e.id)}">Consignación${consigTot(e.id)?' · '+consigTot(e.id)+' pzas':''}</button>`:''}<button class="btn" data-a="verPanel" data-id="${esc(e.id)}">Ver su panel</button><button class="btn" data-a="qr" data-id="${esc(e.id)}">QR y link de venta</button>${pend>0?`<button class="btn g" data-a="pay" data-id="${esc(e.id)}">${armed==='p'+e.id?'¿Confirmar pago?':'Pagar comisiones'}</button>`:''}<button class="btn" data-a="editEq" data-id="${esc(e.id)}">Editar</button></div>`};
   const eq=byF(S.equipo);
   const reqs=S.peers.filter(p=>!p.isMe&&p.by&&p.presence&&typeof p.presence.vincular==='string');
@@ -556,12 +558,13 @@ async function upsertCli(ts,refId){
 }
 const resetV=()=>{V.entTipo='domicilio';V.pEsp='';V.pAut='';V.pMot='';V.estado='entregado';V.entFecha='';V.entFranja='';V.entQuien='';V.pagado=true;V.edit='';V.qty={};V.promo='';V.ref='';V.cli='';V.vend='';V.cN='';V.cT='';V.cD='';V.cOpt=true};
 async function saveVenta(){
-  const c=calc();if(!c.pz)return;const ov=V.edit?S.ventas.find(x=>x.id===V.edit):null;if(V.edit&&!ov){toast('Esa venta ya no existe');V.edit='';draw();return}
-  const v={fecha:today(),ts:Date.now(),suc:V.suc,vendedorId:c.vend?.id||'',vendedorNombre:c.vend?.nombre||'',refId:c.ref?.id||'',refNombre:c.ref?.nombre||'',comId:c.comTo?.id||'',tipo:c.tipo,clienteId:'',clienteNombre:V.cN.trim(),clienteTel:V.cT.trim(),clienteDir:V.cD.trim(),items:c.items,pz:c.pz,sub:c.sub,desc:c.desc,total:Math.round(c.total*100)/100,com:Math.round(c.com*100)/100,promo:c.promoOk?V.promo.trim().toUpperCase():'',pago:V.pago,comPagada:!c.com,estado:V.estado,entFecha:V.entFecha,entFranja:V.entFranja,entQuien:V.entQuien,entTipo:V.entTipo,pagado:!!V.pagado,apartadoTs:V.pagado?0:Date.now(),precioEsp:c.esp?c.pe:0,precioAut:c.esp?(c.pa?.nombre||''):'',precioAutId:c.esp?(c.pa?.id||''):'',precioMot:c.esp?V.pMot.trim():'',reventa:c.tipo==='distribuidor'?num(c.vend?.reventa):0};
+  const c=calc();if(!c.pz)return;const ov=V.edit?S.pedidos.find(x=>x.id===V.edit):null;if(V.edit&&!ov){toast('Esa venta ya no existe');V.edit='';draw();return}
+  const v={fecha:today(),ts:Date.now(),suc:V.suc,vendedorId:c.vend?.id||'',vendedorNombre:c.vend?.nombre||'',refId:c.ref?.id||'',refNombre:c.ref?.nombre||'',comId:c.comTo?.id||'',tipo:c.tipo,clienteId:'',clienteNombre:V.cN.trim(),clienteTel:V.cT.trim(),clienteDir:V.cD.trim(),items:c.items,pz:c.pz,sub:c.sub,desc:c.desc,total:Math.round(c.total*100)/100,com:Math.round(c.com*100)/100,promo:c.promoOk?V.promo.trim().toUpperCase():'',pago:V.pago,comPagada:!c.com,estado:V.estado,entFecha:V.entFecha,entFranja:V.entFranja,entQuien:V.entQuien,entTipo:V.entTipo,pagado:!!V.pagado,apartadoTs:V.pagado?0:Date.now(),...(V.pagado?{pagadoTs:Date.now()}:{}),precioEsp:c.esp?c.pe:0,precioAut:c.esp?(c.pa?.nombre||''):'',precioAutId:c.esp?(c.pa?.id||''):'',precioMot:c.esp?V.pMot.trim():'',reventa:c.tipo==='distribuidor'?num(c.vend?.reventa):0};
   if(c.esp&&!c.pa){toast('Falta quién autorizó el precio especial');return}
   v.log=[{ts:Date.now(),t:'Pedido registrado · '+estL(V.estado)+(c.esp?` · precio especial ${mxn(c.pe)} c/u autorizado por ${c.pa.nombre}`:'')}];
   if(ov){v.ts=ov.ts;v.fecha=ov.fecha;if(num(ov.envio)){v.envio=num(ov.envio);v.total=Math.round((v.total+v.envio)*100)/100}if(ov.origen)v.origen=ov.origen;v.log=[...(ov.log||[]),{ts:Date.now(),t:'Pedido editado'+(c.esp&&num(ov.precioEsp)!==c.pe?` · precio especial ${mxn(c.pe)} c/u autorizado por ${c.pa.nombre}`:'')+(est(ov)!==V.estado?' · '+estL(est(ov))+' → '+estL(V.estado):'')}];if(ov.comPagada&&r2(ov.com)===r2(v.com)&&(ov.comId||'')===v.comId){v.comPagada=true;if(ov.pagadaTs)v.pagadaTs=ov.pagadaTs}
     if(!v.pagado)v.apartadoTs=ov.pagado===false?(num(ov.apartadoTs)||ov.ts):Date.now();
+    if(v.pagado&&ov.pagado!==false)v.pagadoTs=num(ov.pagadoTs)||num(ov.ts);
     const dl={};const k=(suc,id)=>suc+'|'+id;if(counted(ov))(ov.items||[]).forEach(i=>dl[k(ov.suc,i.id)]=(dl[k(ov.suc,i.id)]||0)+num(i.cant));if(v.pagado&&v.estado!=='cancelado')c.items.forEach(i=>dl[k(V.suc,i.id)]=(dl[k(V.suc,i.id)]||0)-i.cant);
     const ok=await W(async()=>{const cl=await upsertCli(v.ts,v.refId);if(cl){v.clienteId=cl.id;v.clienteNombre=cl.nombre}await db.collection('ventas').doc(ov.id).set(v);for(const [kk,d] of Object.entries(dl)){if(!d)continue;const [suc,id]=kk.split('|');const p=S.productos.find(x=>x.id===id);if(p)await db.collection('productos').doc(id).update({['stock'+suc]:num(p['stock'+suc])+d})}},'Venta actualizada');
     if(ok){resetV();S.tab='inicio';draw()}return}
@@ -663,7 +666,7 @@ function summary(e){
   const mine=S.ventas.filter(v=>v.vendedorId===e.id||v.refId===e.id||comOwner(v)===e.id);
   const util=v=>v.vendedorId===e.id&&v.tipo==='distribuidor'?(num(v.reventa)>0?num(v.pz)*num(v.reventa):num(v.sub))-num(v.total):0;
   const myCom=v=>comOwner(v)===e.id?num(v.com):0;
-  const per=(a,b)=>{const vs=mine.filter(v=>v.ts>=a&&v.ts<b);const o={n:vs.length,pz:0,ventas:0,com:0,util:0};vs.forEach(v=>{o.pz+=num(v.pz);o.ventas+=num(v.total);o.com+=myCom(v);o.util+=util(v)});for(const k in o)o[k]=r2(o[k]);o.gan=r2(o.com+o.util);return o};
+  const per=(a,b)=>{const vs=mine.filter(v=>fv(v)>=a&&fv(v)<b);const o={n:vs.length,pz:0,ventas:0,com:0,util:0};vs.forEach(v=>{o.pz+=num(v.pz);o.ventas+=num(v.total);o.com+=myCom(v);o.util+=util(v)});for(const k in o)o[k]=r2(o[k]);o.gan=r2(o.com+o.util);return o};
   const all=mine.filter(v=>comOwner(v)===e.id);
   return{nombre:e.nombre||'',tipo:e.tipo||'comisionista',codigo:refCode(e),link:refLink(e),suc:SUC[e.suc||'CDMX'],
     comTxt:e.comTipo==='monto'?mxn(e.com)+' por paleta':num(e.com)+'% de la venta',
@@ -723,7 +726,7 @@ Promise.all(['user','db','room','downloads'].map(n=>claude.use(n).catch(()=>null
   if(!d){clearTimeout(timer);st.classList.add('w');st.textContent='No se pudo conectar con la base de datos. Recarga la página.';return}
   if(ADMIN){
     $('#nav').hidden=false;$('#lsuc').hidden=false;draw();
-    for(const c of ['clientes','equipo','ventas','productos','promos','cortesias','consignas']){let first=true;db.collection(c).onSnapshot(s=>{S[c]=s.docs.map(x=>({...x.data(),id:x.id}));if(c==='productos')S.productos.sort((x,y)=>(!!x.muestra-!!y.muestra)||(num(x.creado)-num(y.creado)));if(c==='ventas'){S.pedidos=S[c];S.ventas=S.pedidos.filter(v=>v.estado!=='cancelado');if(S.peds&&!$('#sheet').hidden&&!$('#sheet').contains(document.activeElement))showPedido(S.peds)}if(first&&!s.metadata.fromCache){first=false;done()}render();syncSoon()},fail)}
+    for(const c of ['clientes','equipo','ventas','productos','promos','cortesias','consignas']){let first=true;db.collection(c).onSnapshot(s=>{S[c]=s.docs.map(x=>({...x.data(),id:x.id}));if(c==='productos')S.productos.sort((x,y)=>(!!x.muestra-!!y.muestra)||(num(x.creado)-num(y.creado)));if(c==='ventas'){S.pedidos=S[c];S.ventas=S.pedidos.filter(v=>v.estado!=='cancelado'&&v.pagado!==false);if(S.peds&&!$('#sheet').hidden&&!$('#sheet').contains(document.activeElement))showPedido(S.peds)}if(first&&!s.metadata.fromCache){first=false;done()}render();syncSoon()},fail)}
     let f1=true;db.doc('config/general').onSnapshot(s=>{S.cfg=s.exists?s.data():{};if(f1&&!s.metadata.fromCache){f1=false;done()}render();syncSoon()},fail);
     if(window.CALI){CALI.onPerfiles=()=>{if(S.tab==='ajustes')render()};if(CALI.puede)webImport()}
     if(r)r.onPeers(ch=>{S.peers=ch.peers;const ids=[...new Set(ch.peers.filter(p=>p.by&&!p.isMe).map(p=>p.by))];if(ids.length&&u)u.profiles(ids).then(ps=>{for(const i of ids)S.names[i]=ps[i]?.name||'';if(S.tab==='equipo')render()});if(S.tab==='equipo')render()},()=>{});
